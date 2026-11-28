@@ -35,53 +35,68 @@ parse source =
         |> Result.mapError (List.head >> Maybe.map .problem >> Maybe.withDefault InvalidEscape)
 
 
-{-| Zero or more reference tokens; require end-of-input rather than accepting a prefix.
+{-| A complete pointer is zero or more slash-prefixed reference tokens.
 -}
 pointer : PointerParser Pointer
 pointer =
-    Parser.loop []
-        (\reversed ->
-            Parser.oneOf
-                [ Parser.succeed (\part -> Parser.Loop (part :: reversed))
-                    |. Parser.symbol (Parser.Token "/" MissingLeadingSlash)
-                    |= referenceToken
-                , Parser.succeed (Parser.Done reversed)
-                    |. Parser.end MissingLeadingSlash
-                ]
-        )
-        |> Parser.map (List.reverse >> Pointer)
+    Parser.succeed Pointer
+        |= many prefixedToken
+        |. Parser.end MissingLeadingSlash
 
 
-{-| Concatenate literal runs and decoded escapes, preserving empty reference tokens.
+{-| Consume the separator before a reference token, which may itself be empty.
+-}
+prefixedToken : PointerParser String
+prefixedToken =
+    Parser.succeed identity
+        |. Parser.symbol (Parser.Token "/" MissingLeadingSlash)
+        |= referenceToken
+
+
+{-| A reference token concatenates literal text and decoded escapes.
 -}
 referenceToken : PointerParser String
 referenceToken =
+    many (Parser.oneOf [ unescapedRun, escapedCharacter ])
+        |> Parser.map String.concat
+
+
+{-| Consume a nonempty literal run, stopping at separators and escape markers.
+-}
+unescapedRun : PointerParser String
+unescapedRun =
+    Parser.getChompedString
+        (Parser.chompIf isUnescaped InvalidEscape
+            |. Parser.chompWhile isUnescaped
+        )
+
+
+{-| Consuming `~` commits to an escape; decoded characters are never reparsed.
+-}
+escapedCharacter : PointerParser String
+escapedCharacter =
+    Parser.succeed identity
+        |. Parser.symbol (Parser.Token "~" InvalidEscape)
+        |= Parser.oneOf
+            [ Parser.succeed "~" |. Parser.symbol (Parser.Token "0" InvalidEscape)
+            , Parser.succeed "/" |. Parser.symbol (Parser.Token "1" InvalidEscape)
+            ]
+
+
+{-| Collect zero or more matches in order, propagating committed failures.
+The supplied parser must consume input on every success. Looping avoids recursive
+parser nesting, and reversing once keeps accumulation linear.
+-}
+many : PointerParser a -> PointerParser (List a)
+many parser =
     Parser.loop []
         (\reversed ->
             Parser.oneOf
-                [ Parser.map (\piece -> Parser.Loop (piece :: reversed)) tokenPiece
+                [ Parser.map (\value -> Parser.Loop (value :: reversed)) parser
                 , Parser.succeed (Parser.Done reversed)
                 ]
         )
-        |> Parser.map (List.reverse >> String.concat)
-
-
-{-| Consume a nonempty literal run or a committed escape; decoded text is never reparsed.
--}
-tokenPiece : PointerParser String
-tokenPiece =
-    Parser.oneOf
-        [ Parser.getChompedString
-            (Parser.chompIf isUnescaped InvalidEscape
-                |. Parser.chompWhile isUnescaped
-            )
-        , Parser.succeed identity
-            |. Parser.symbol (Parser.Token "~" InvalidEscape)
-            |= Parser.oneOf
-                [ Parser.succeed "~" |. Parser.symbol (Parser.Token "0" InvalidEscape)
-                , Parser.succeed "/" |. Parser.symbol (Parser.Token "1" InvalidEscape)
-                ]
-        ]
+        |> Parser.map List.reverse
 
 
 {-| Only the separator and escape marker are excluded from literal token contents.
