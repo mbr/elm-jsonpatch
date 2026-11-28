@@ -9,6 +9,7 @@ import Dict exposing (Dict)
 import Json.Decode as D
 import Json.Encode as E
 import JsonPointer exposing (Pointer)
+import List.Extra
 import Parser.Advanced as Parser exposing ((|.))
 
 
@@ -247,7 +248,7 @@ get path tree =
                     Dict.get key fields |> Result.fromMaybe ("Missing member: " ++ key) |> Result.andThen (get (JsonPointer.fromTokens rest))
 
                 Array items ->
-                    index False (List.length items) key |> Result.andThen (\i -> List.drop i items |> List.head |> Result.fromMaybe "Missing array element") |> Result.andThen (get (JsonPointer.fromTokens rest))
+                    index False (List.length items) key |> Result.andThen (\i -> List.Extra.getAt i items |> Result.fromMaybe "Missing array element") |> Result.andThen (get (JsonPointer.fromTokens rest))
 
                 _ ->
                     Err "Cannot traverse a scalar"
@@ -273,11 +274,10 @@ modifyAt path change tree =
                     index False (List.length items) key
                         |> Result.andThen
                             (\i ->
-                                List.drop i items
-                                    |> List.head
+                                List.Extra.getAt i items
                                     |> Result.fromMaybe "Missing array element"
                                     |> Result.andThen (modifyAt (JsonPointer.fromTokens rest) change)
-                                    |> Result.map (\value -> Array (List.take i items ++ [ value ] ++ List.drop (i + 1) items))
+                                    |> Result.map (\value -> Array (List.Extra.setAt i value items))
                             )
 
                 _ ->
@@ -312,16 +312,16 @@ editChildAt path value tree =
                             index (value /= Nothing) (List.length items) key
                                 |> Result.map
                                     (\i ->
-                                        Array
-                                            (List.take i items
-                                                ++ (case value of
-                                                        Just child ->
-                                                            child :: List.drop i items
+                                        case value of
+                                            Just child ->
+                                                let
+                                                    ( before, after ) =
+                                                        List.Extra.splitAt i items
+                                                in
+                                                Array (before ++ (child :: after))
 
-                                                        Nothing ->
-                                                            List.drop (i + 1) items
-                                                   )
-                                            )
+                                            Nothing ->
+                                                Array (List.Extra.removeAt i items)
                                     )
 
                         _ ->
