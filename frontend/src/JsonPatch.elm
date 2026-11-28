@@ -67,7 +67,7 @@ applyBatch : List D.Value -> D.Value -> Result Error D.Value
 applyBatch patches document =
     Result.map2 Tuple.pair
         (D.decodeValue jsonDecoder document |> Result.mapError InvalidJson)
-        (List.foldr (\value rest -> Result.map2 (++) (D.decodeValue (D.list operation) value |> Result.mapError InvalidJson) rest) (Ok []) patches)
+        (List.foldr (\value rest -> Result.map2 (++) (D.decodeValue (D.list operationDecoder) value |> Result.mapError InvalidJson) rest) (Ok []) patches)
         |> Result.andThen
             (\( tree, operations ) ->
                 operations
@@ -117,8 +117,8 @@ encode value =
 
 {-| Decode operation-specific required members, rejecting unknown operations.
 -}
-operation : D.Decoder Operation
-operation =
+operationDecoder : D.Decoder Operation
+operationDecoder =
     D.field "op" D.string
         |> D.andThen
             (\op ->
