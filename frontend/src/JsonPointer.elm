@@ -57,17 +57,17 @@ prefixedToken =
 -}
 referenceToken : PointerParser String
 referenceToken =
-    many (Parser.oneOf [ unescapedRun, escapedCharacter ])
+    many (Parser.oneOf [ literalRun, escapedCharacter ])
         |> Parser.map String.concat
 
 
 {-| Consume a nonempty literal run, stopping at separators and escape markers.
 -}
-unescapedRun : PointerParser String
-unescapedRun =
+literalRun : PointerParser String
+literalRun =
     Parser.getChompedString
-        (Parser.chompIf isUnescaped InvalidEscape
-            |. Parser.chompWhile isUnescaped
+        (Parser.chompIf isLiteralTokenChar InvalidEscape
+            |. Parser.chompWhile isLiteralTokenChar
         )
 
 
@@ -101,8 +101,8 @@ many parser =
 
 {-| Only the separator and escape marker are excluded from literal token contents.
 -}
-isUnescaped : Char -> Bool
-isUnescaped char =
+isLiteralTokenChar : Char -> Bool
+isLiteralTokenChar char =
     char /= '/' && char /= '~'
 
 
