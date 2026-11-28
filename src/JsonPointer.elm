@@ -3,8 +3,8 @@ module JsonPointer exposing
     , Error(..), errorToString
     )
 
-{-| RFC 6901 JSON Pointers in string form, not URI fragment form. Tokens remain
-strings: their meaning as object keys or array indices depends on the document.
+{-| String-form JSON Pointers (RFC 6901). Tokens remain strings: their meaning
+as object keys or array indices depends on the document.
 
 @docs Pointer, parse, decoder, fromTokens, tokens, toString, isStrictPrefixOf
 @docs Error, errorToString
