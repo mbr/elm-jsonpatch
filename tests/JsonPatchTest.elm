@@ -122,6 +122,31 @@ tests =
                     |> List.all identity
                     |> Expect.equal True
             )
+        , test "operation failures expose typed causes and positions"
+            (\_ ->
+                [ ( """{"op":"replace","path":"/a/01","value":0}""", JsonPatch.InvalidArrayIndex )
+                , ( """{"op":"replace","path":"/a/2147483648","value":0}""", JsonPatch.ArrayIndexOverflow )
+                , ( """{"op":"remove","path":"/a/2"}""", JsonPatch.ArrayIndexOutOfBounds )
+                , ( """{"op":"remove","path":"/a/-"}""", JsonPatch.AppendNotAllowed )
+                , ( """{"op":"remove","path":"/missing"}""", JsonPatch.MissingMember "missing" )
+                , ( """{"op":"replace","path":"/scalar/child","value":0}""", JsonPatch.CannotTraverseScalar )
+                , ( """{"op":"add","path":"/scalar/child","value":0}""", JsonPatch.CannotEditScalar )
+                , ( """{"op":"move","from":"/a","path":"/a/0"}""", JsonPatch.MoveIntoDescendant )
+                , ( """{"op":"test","path":"/scalar","value":1}""", JsonPatch.TestFailed )
+                ]
+                    |> List.map
+                        (\( operation, expected ) _ ->
+                            case Result.map2 Tuple.pair (D.decodeString JsonPatch.decoder ("[" ++ operation ++ "]")) (D.decodeString D.value """{"a":[0,1],"scalar":0}""") of
+                                Err error ->
+                                    Expect.fail (D.errorToString error)
+
+                                Ok ( decoded, document ) ->
+                                    JsonPatch.apply decoded document
+                                        |> Result.map (always ())
+                                        |> Expect.equal (Err (JsonPatch.InvalidOperation 0 expected))
+                        )
+                    |> (\checks -> Expect.all checks ())
+            )
         , test "array insertion accepts zero, interior positions, numeric end, and append"
             (\_ ->
                 List.map insertAt [ "0", "1", "2", "-" ]

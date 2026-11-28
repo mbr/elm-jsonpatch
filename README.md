@@ -27,7 +27,7 @@ result =
 -- Ok "{\"count\":2}"
 ```
 
-`JsonPatch.applyBatch` applies a list of decoded patches in order, converting the input JSON tree only once. A decoded patch can be reused with different documents. Invalid patch fields and pointer syntax produce decoding errors; application errors, such as missing paths, are reported by `JsonPatch.apply`. Use `JsonPatch.errorToString` for application diagnostics.
+`JsonPatch.applyBatch` applies a list of decoded patches in order, converting the input JSON tree only once. A decoded patch can be reused with different documents. Invalid patch fields and pointer syntax produce decoding errors; application errors, such as missing paths, are reported by `JsonPatch.apply`. Match `InvalidOperation position cause` to handle typed causes such as `MissingMember key` or `TestFailed`, or use `JsonPatch.errorToString` for diagnostics.
 
 ## JSON Pointers
 

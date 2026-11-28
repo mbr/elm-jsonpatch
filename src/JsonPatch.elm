@@ -1,8 +1,8 @@
-module JsonPatch exposing (Patch, decoder, apply, applyBatch, Error, errorToString)
+module JsonPatch exposing (Patch, decoder, apply, applyBatch, Error(..), OperationError(..), errorToString)
 
 {-| Pure RFC 6902 patch application, supporting all six operations.
 
-@docs Patch, decoder, apply, applyBatch, Error, errorToString
+@docs Patch, decoder, apply, applyBatch, Error, OperationError, errorToString
 
 -}
 
@@ -19,7 +19,34 @@ zero-based position across all patches in the batch.
 -}
 type Error
     = InvalidDocument D.Error
-    | InvalidOperation Int String
+    | InvalidOperation Int OperationError
+
+
+{-| Reasons an operation cannot be applied.
+
+  - `InvalidArrayIndex`: the token is not a canonical decimal index or `-`.
+  - `ArrayIndexOverflow`: the index exceeds the supported integer range.
+  - `ArrayIndexOutOfBounds`: the position is outside the permitted array bounds.
+  - `AppendNotAllowed`: `-` was used outside array insertion.
+  - `MissingMember`: the named object member does not exist.
+  - `MissingArrayElement`: the requested array element does not exist.
+  - `CannotTraverseScalar`: a path continues through a scalar value.
+  - `CannotEditScalar`: a child edit targets a scalar container.
+  - `MoveIntoDescendant`: a move destination is inside its source.
+  - `TestFailed`: the actual and expected JSON values differ.
+
+-}
+type OperationError
+    = InvalidArrayIndex
+    | ArrayIndexOverflow
+    | ArrayIndexOutOfBounds
+    | AppendNotAllowed
+    | MissingMember String
+    | MissingArrayElement
+    | CannotTraverseScalar
+    | CannotEditScalar
+    | MoveIntoDescendant
+    | TestFailed
 
 
 {-| A decoded sequence of operations with validated fields and pointer syntax.
@@ -69,7 +96,43 @@ errorToString error =
             D.errorToString cause
 
         InvalidOperation position cause ->
-            "Patch operation " ++ String.fromInt position ++ ": " ++ cause
+            "Patch operation " ++ String.fromInt position ++ ": " ++ operationErrorToString cause
+
+
+{-| Render an operation failure without its batch position.
+-}
+operationErrorToString : OperationError -> String
+operationErrorToString error =
+    case error of
+        InvalidArrayIndex ->
+            "Invalid array index"
+
+        ArrayIndexOverflow ->
+            "Array index exceeds supported integer range"
+
+        ArrayIndexOutOfBounds ->
+            "Array index out of bounds"
+
+        AppendNotAllowed ->
+            "Append marker requires array insertion"
+
+        MissingMember key ->
+            "Missing member: " ++ key
+
+        MissingArrayElement ->
+            "Missing array element"
+
+        CannotTraverseScalar ->
+            "Cannot traverse a scalar"
+
+        CannotEditScalar ->
+            "Cannot edit a scalar container"
+
+        MoveIntoDescendant ->
+            "Cannot move into a descendant"
+
+        TestFailed ->
+            "Test failed"
 
 
 {-| Apply a decoded patch to a document, supplied as the second argument.
@@ -187,32 +250,32 @@ type ArrayIndex
 The first argument permits insertion at the end, including the `-` marker.
 Object keys do not use these rules.
 -}
-resolveArrayPosition : Bool -> Int -> String -> Result String Int
+resolveArrayPosition : Bool -> Int -> String -> Result OperationError Int
 resolveArrayPosition inserting length token =
     Parser.run arrayIndex token
-        |> Result.mapError (List.head >> Maybe.map .problem >> Maybe.withDefault "Invalid array index")
+        |> Result.mapError (List.head >> Maybe.map .problem >> Maybe.withDefault InvalidArrayIndex)
         |> Result.andThen (resolveIndex inserting length)
 
 
 {-| Accept only a complete canonical decimal index or the append marker.
 -}
-arrayIndex : Parser.Parser () String ArrayIndex
+arrayIndex : Parser.Parser () OperationError ArrayIndex
 arrayIndex =
     Parser.oneOf
-        [ Parser.succeed Append |. Parser.symbol (Parser.Token "-" "Invalid array index")
+        [ Parser.succeed Append |. Parser.symbol (Parser.Token "-" InvalidArrayIndex)
         , decimalIndex
         ]
-        |. Parser.end "Invalid array index"
+        |. Parser.end InvalidArrayIndex
 
 
 {-| Parse `0` or a nonzero ASCII digit followed by zero or more ASCII digits.
 -}
-decimalIndex : Parser.Parser () String ArrayIndex
+decimalIndex : Parser.Parser () OperationError ArrayIndex
 decimalIndex =
     Parser.oneOf
-        [ Parser.succeed "0" |. Parser.symbol (Parser.Token "0" "Invalid array index")
+        [ Parser.succeed "0" |. Parser.symbol (Parser.Token "0" InvalidArrayIndex)
         , Parser.getChompedString
-            (Parser.chompIf (\char -> char >= '1' && char <= '9') "Invalid array index"
+            (Parser.chompIf (\char -> char >= '1' && char <= '9') InvalidArrayIndex
                 |. Parser.chompWhile (\char -> char >= '0' && char <= '9')
             )
         ]
@@ -222,10 +285,10 @@ decimalIndex =
 {-| Reject values beyond Elm's signed 32-bit integer range before numeric conversion.
 The digits are canonical, so length and lexical comparison establish the bound.
 -}
-representableIndex : String -> Parser.Parser () String ArrayIndex
+representableIndex : String -> Parser.Parser () OperationError ArrayIndex
 representableIndex digits =
     if String.length digits > 10 || (String.length digits == 10 && digits > "2147483647") then
-        Parser.problem "Array index exceeds supported integer range"
+        Parser.problem ArrayIndexOverflow
 
     else
         case String.toInt digits of
@@ -233,12 +296,12 @@ representableIndex digits =
                 Parser.succeed (At value)
 
             Nothing ->
-                Parser.problem "Invalid array index"
+                Parser.problem InvalidArrayIndex
 
 
 {-| Only insertion may target the end of an array, numerically or through `-`.
 -}
-resolveIndex : Bool -> Int -> ArrayIndex -> Result String Int
+resolveIndex : Bool -> Int -> ArrayIndex -> Result OperationError Int
 resolveIndex inserting length parsed =
     case parsed of
         Append ->
@@ -246,19 +309,19 @@ resolveIndex inserting length parsed =
                 Ok length
 
             else
-                Err "Append marker requires array insertion"
+                Err AppendNotAllowed
 
         At position ->
             if position < length || (inserting && position == length) then
                 Ok position
 
             else
-                Err "Array index out of bounds"
+                Err ArrayIndexOutOfBounds
 
 
 {-| Look up an existing node, distinguishing missing members from JSON null.
 -}
-getAt : Pointer -> Json -> Result String Json
+getAt : Pointer -> Json -> Result OperationError Json
 getAt path tree =
     case JsonPointer.tokens path of
         [] ->
@@ -267,18 +330,18 @@ getAt path tree =
         key :: rest ->
             case tree of
                 Object fields ->
-                    Dict.get key fields |> Result.fromMaybe ("Missing member: " ++ key) |> Result.andThen (getAt (JsonPointer.fromTokens rest))
+                    Dict.get key fields |> Result.fromMaybe (MissingMember key) |> Result.andThen (getAt (JsonPointer.fromTokens rest))
 
                 Array items ->
-                    resolveArrayPosition False (List.length items) key |> Result.andThen (\i -> List.getAt i items |> Result.fromMaybe "Missing array element") |> Result.andThen (getAt (JsonPointer.fromTokens rest))
+                    resolveArrayPosition False (List.length items) key |> Result.andThen (\i -> List.getAt i items |> Result.fromMaybe MissingArrayElement) |> Result.andThen (getAt (JsonPointer.fromTokens rest))
 
                 _ ->
-                    Err "Cannot traverse a scalar"
+                    Err CannotTraverseScalar
 
 
 {-| Edit an existing subtree while retaining all untouched siblings.
 -}
-modifyAt : Pointer -> (Json -> Result String Json) -> Json -> Result String Json
+modifyAt : Pointer -> (Json -> Result OperationError Json) -> Json -> Result OperationError Json
 modifyAt path change tree =
     case JsonPointer.tokens path of
         [] ->
@@ -288,7 +351,7 @@ modifyAt path change tree =
             case tree of
                 Object fields ->
                     Dict.get key fields
-                        |> Result.fromMaybe ("Missing member: " ++ key)
+                        |> Result.fromMaybe (MissingMember key)
                         |> Result.andThen (modifyAt (JsonPointer.fromTokens rest) change)
                         |> Result.map (\value -> Object (Dict.insert key value fields))
 
@@ -297,19 +360,19 @@ modifyAt path change tree =
                         |> Result.andThen
                             (\i ->
                                 List.getAt i items
-                                    |> Result.fromMaybe "Missing array element"
+                                    |> Result.fromMaybe MissingArrayElement
                                     |> Result.andThen (modifyAt (JsonPointer.fromTokens rest) change)
                                     |> Result.map (\value -> Array (List.setAt i value items))
                             )
 
                 _ ->
-                    Err "Cannot traverse a scalar"
+                    Err CannotTraverseScalar
 
 
 {-| Insert a value or remove a child at a pointer; parents must already exist.
 At the root, replace the document with the supplied value or JSON null on removal.
 -}
-editChildAt : Pointer -> Maybe Json -> Json -> Result String Json
+editChildAt : Pointer -> Maybe Json -> Json -> Result OperationError Json
 editChildAt path value tree =
     case List.reverse (JsonPointer.tokens path) of
         [] ->
@@ -329,7 +392,7 @@ editChildAt path value tree =
                                         Ok (Object (Dict.remove key fields))
 
                                     else
-                                        Err ("Missing member: " ++ key)
+                                        Err (MissingMember key)
 
                         Array items ->
                             resolveArrayPosition (value /= Nothing) (List.length items) key
@@ -348,14 +411,14 @@ editChildAt path value tree =
                                     )
 
                         _ ->
-                            Err "Cannot edit a scalar container"
+                            Err CannotEditScalar
                 )
                 tree
 
 
 {-| Apply an operation against the current document, including move-after-remove semantics.
 -}
-applyOperation : Operation -> Json -> Result String Json
+applyOperation : Operation -> Json -> Result OperationError Json
 applyOperation op tree =
     case op of
         Add path value ->
@@ -372,7 +435,7 @@ applyOperation op tree =
 
         Move from path ->
             if JsonPointer.isStrictPrefixOf from path then
-                Err "Cannot move into a descendant"
+                Err MoveIntoDescendant
 
             else
                 getAt from tree |> Result.andThen (\value -> editChildAt from Nothing tree |> Result.andThen (editChildAt path (Just value)))
@@ -385,5 +448,5 @@ applyOperation op tree =
                             Ok tree
 
                         else
-                            Err "Test failed"
+                            Err TestFailed
                     )
