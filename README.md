@@ -45,7 +45,7 @@ JsonPointer.fromTokens [ "a/b", "~key" ]
 -- "/a~1b/~0key"
 ```
 
-The empty string identifies the root. Empty tokens are preserved, so `/` identifies an empty object key. `JsonPointer.decoder` decodes a JSON string containing a pointer. `isStrictPrefixOf` compares decoded tokens, excluding equal pointers.
+`JsonPointer.decoder` decodes a JSON string containing a pointer. `isStrictPrefixOf` compares decoded tokens, excluding equal pointers.
 
 Array indices must fit Elm's nonnegative signed 32-bit integer range; JSON numbers use Elm's floating-point representation.
 
