@@ -375,25 +375,37 @@ modifyAt path change tree =
                     Err CannotTraverseScalar
 
 
+{-| `Insert` supplies a value for insertion or replacement; `Delete` removes the target.
+-}
+type ChildEdit
+    = Insert Json
+    | Delete
+
+
 {-| Insert a value or remove a child at a pointer; parents must already exist.
 At the root, replace the document with the supplied value or JSON null on removal.
 -}
-editChildAt : Pointer -> Maybe Json -> Json -> Result OperationError Json
-editChildAt path value tree =
+editChildAt : Pointer -> ChildEdit -> Json -> Result OperationError Json
+editChildAt path edit tree =
     case List.reverse (JsonPointer.tokens path) of
         [] ->
-            Ok (Maybe.withDefault Null value)
+            case edit of
+                Insert value ->
+                    Ok value
+
+                Delete ->
+                    Ok Null
 
         key :: parents ->
             modifyAt (JsonPointer.fromTokens (List.reverse parents))
                 (\parent ->
                     case parent of
                         Object fields ->
-                            case value of
-                                Just child ->
+                            case edit of
+                                Insert child ->
                                     Ok (Object (Dict.insert key child fields))
 
-                                Nothing ->
+                                Delete ->
                                     if Dict.member key fields then
                                         Ok (Object (Dict.remove key fields))
 
@@ -403,25 +415,25 @@ editChildAt path value tree =
                         Array items ->
                             let
                                 mode =
-                                    case value of
-                                        Just _ ->
+                                    case edit of
+                                        Insert _ ->
                                             InsertionPosition
 
-                                        Nothing ->
+                                        Delete ->
                                             ExistingElement
                             in
                             resolveArrayPosition mode (List.length items) key
                                 |> Result.map
                                     (\i ->
-                                        case value of
-                                            Just child ->
+                                        case edit of
+                                            Insert child ->
                                                 let
                                                     ( before, after ) =
                                                         List.splitAt i items
                                                 in
                                                 Array (before ++ (child :: after))
 
-                                            Nothing ->
+                                            Delete ->
                                                 Array (List.removeAt i items)
                                     )
 
@@ -437,23 +449,23 @@ applyOperation : Operation -> Json -> Result OperationError Json
 applyOperation op tree =
     case op of
         Add path value ->
-            editChildAt path (Just value) tree
+            editChildAt path (Insert value) tree
 
         Remove path ->
-            editChildAt path Nothing tree
+            editChildAt path Delete tree
 
         Replace path value ->
             modifyAt path (\_ -> Ok value) tree
 
         Copy from path ->
-            getAt from tree |> Result.andThen (\value -> editChildAt path (Just value) tree)
+            getAt from tree |> Result.andThen (\value -> editChildAt path (Insert value) tree)
 
         Move from path ->
             if JsonPointer.isStrictPrefixOf from path then
                 Err MoveIntoDescendant
 
             else
-                getAt from tree |> Result.andThen (\value -> editChildAt from Nothing tree |> Result.andThen (editChildAt path (Just value)))
+                getAt from tree |> Result.andThen (\value -> editChildAt from Delete tree |> Result.andThen (editChildAt path (Insert value)))
 
         Test path expected ->
             getAt path tree

@@ -57,6 +57,16 @@ tests =
                 patch """[{"op":"replace","path":"","value":{"":4}},{"op":"test","path":"/","value":4}]""" "null"
                     |> Expect.equal (Ok """{"":4}""")
             )
+        , test "inserting null is distinct from deleting a child"
+            (\_ ->
+                [ ( """[{"op":"add","path":"/n","value":null}]""", """{"n":1}""" )
+                , ( """[{"op":"add","path":"/0","value":null},{"op":"remove","path":"/1"}]""", "[0,1]" )
+                , ( """[{"op":"add","path":"","value":{"n":null}}]""", "[]" )
+                , ( """[{"op":"remove","path":""}]""", """{"n":1}""" )
+                ]
+                    |> List.map (\( operations, document ) -> patch operations document)
+                    |> Expect.equal [ Ok """{"n":null}""", Ok "[null,1]", Ok """{"n":null}""", Ok "null" ]
+            )
         , test "decoder rejects malformed patches before application"
             (\_ ->
                 [ "null"
