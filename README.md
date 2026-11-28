@@ -4,7 +4,7 @@ Pure [JSON Patch (RFC 6902)](https://www.rfc-editor.org/rfc/rfc6902) application
 
 ## Applying patches
 
-`JsonPatch.apply` takes a patch document and an existing JSON value. All six operations are supported: `add`, `remove`, `replace`, `move`, `copy`, and `test`. Application is atomic: a failure returns an error, not a partially modified document.
+`JsonPatch.apply` takes a patch document and an existing JSON value. All six operations are supported: `add`, `remove`, `replace`, `move`, `copy`, and `test`.
 
 ```elm
 import Json.Encode as Encode
@@ -23,7 +23,7 @@ result =
         (Encode.object [ ( "count", Encode.int 1 ) ])
 ```
 
-`JsonPatch.applyBatch` applies a list of patch documents in order, converting the input JSON tree only once. The entire batch succeeds or fails together. Use `JsonPatch.errorToString` for diagnostics.
+`JsonPatch.applyBatch` applies a list of patch documents in order, converting the input JSON tree only once. Use `JsonPatch.errorToString` for diagnostics.
 
 ## JSON Pointers
 

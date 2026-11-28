@@ -1,7 +1,6 @@
 module JsonPatch exposing (apply, applyBatch, Error, errorToString)
 
 {-| Pure RFC 6902 patch application, supporting all six operations.
-Patches and batches are atomic: failures return no partially modified document.
 
 @docs apply, applyBatch, Error, errorToString
 
@@ -58,7 +57,7 @@ errorToString error =
 
 
 {-| Apply a JSON array of patch operations to a document, supplied as the second
-argument. Return the updated document only if every operation succeeds.
+argument.
 -}
 apply : D.Value -> D.Value -> Result Error D.Value
 apply patch =
@@ -66,8 +65,8 @@ apply patch =
 
 
 {-| Apply patch documents in order, converting the input document to an editable
-tree only once. Each patch must be a JSON array of operations. The entire batch
-succeeds or fails together; an empty batch preserves the document's JSON value.
+tree only once. Each patch must be a JSON array of operations.
+An empty batch preserves the document's JSON value.
 -}
 applyBatch : List D.Value -> D.Value -> Result Error D.Value
 applyBatch patches document =

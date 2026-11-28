@@ -1,6 +1,6 @@
 module JsonPatchTest exposing (tests)
 
-{-| Contract edges for patch operations and atomic batches.
+{-| Contract edges for patch operations and batches.
 -}
 
 import Expect
