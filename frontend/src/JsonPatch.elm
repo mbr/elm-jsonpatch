@@ -9,7 +9,7 @@ import Dict exposing (Dict)
 import Json.Decode as D
 import Json.Encode as E
 import JsonPointer exposing (Pointer)
-import List.Extra
+import List.Extra as List
 import Parser.Advanced as Parser exposing ((|.))
 
 
@@ -248,7 +248,7 @@ get path tree =
                     Dict.get key fields |> Result.fromMaybe ("Missing member: " ++ key) |> Result.andThen (get (JsonPointer.fromTokens rest))
 
                 Array items ->
-                    index False (List.length items) key |> Result.andThen (\i -> List.Extra.getAt i items |> Result.fromMaybe "Missing array element") |> Result.andThen (get (JsonPointer.fromTokens rest))
+                    index False (List.length items) key |> Result.andThen (\i -> List.getAt i items |> Result.fromMaybe "Missing array element") |> Result.andThen (get (JsonPointer.fromTokens rest))
 
                 _ ->
                     Err "Cannot traverse a scalar"
@@ -274,10 +274,10 @@ modifyAt path change tree =
                     index False (List.length items) key
                         |> Result.andThen
                             (\i ->
-                                List.Extra.getAt i items
+                                List.getAt i items
                                     |> Result.fromMaybe "Missing array element"
                                     |> Result.andThen (modifyAt (JsonPointer.fromTokens rest) change)
-                                    |> Result.map (\value -> Array (List.Extra.setAt i value items))
+                                    |> Result.map (\value -> Array (List.setAt i value items))
                             )
 
                 _ ->
@@ -316,12 +316,12 @@ editChildAt path value tree =
                                             Just child ->
                                                 let
                                                     ( before, after ) =
-                                                        List.Extra.splitAt i items
+                                                        List.splitAt i items
                                                 in
                                                 Array (before ++ (child :: after))
 
                                             Nothing ->
-                                                Array (List.Extra.removeAt i items)
+                                                Array (List.removeAt i items)
                                     )
 
                         _ ->
