@@ -1,8 +1,6 @@
 module JsonPatch exposing (apply, applyBatch, Error, errorToString)
 
 {-| Pure RFC 6902 patch application, supporting all six operations.
-`JsonPointer` handles RFC 6901 pointer syntax and escaping; this module resolves
-those pointers against documents, including array indices and insertion positions.
 Patches and batches are atomic: failures return no partially modified document.
 
 @docs apply, applyBatch, Error, errorToString
@@ -123,7 +121,7 @@ encode value =
             E.object (Dict.toList fields |> List.map (Tuple.mapSecond encode))
 
 
-{-| Decode required operation members, delegating pointer syntax to `JsonPointer`.
+{-| Decode required operation members and validate pointer syntax.
 Reject unknown operations before resolving any paths against the document.
 -}
 operationDecoder : D.Decoder Operation
