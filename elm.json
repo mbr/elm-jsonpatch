@@ -3,7 +3,7 @@
   "name": "mbr/elm-jsonpatch",
   "summary": "JSON Patch (RFC 6902) parsing and application for Elm",
   "license": "MIT",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "exposed-modules": ["JsonPatch", "JsonPointer"],
   "elm-version": "0.19.0 <= v < 0.20.0",
   "dependencies": {
