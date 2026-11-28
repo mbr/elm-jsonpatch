@@ -236,8 +236,8 @@ resolveIndex inserting length parsed =
 
 {-| Look up an existing node, distinguishing missing members from JSON null.
 -}
-get : Pointer -> Json -> Result String Json
-get path tree =
+getAt : Pointer -> Json -> Result String Json
+getAt path tree =
     case JsonPointer.tokens path of
         [] ->
             Ok tree
@@ -245,10 +245,10 @@ get path tree =
         key :: rest ->
             case tree of
                 Object fields ->
-                    Dict.get key fields |> Result.fromMaybe ("Missing member: " ++ key) |> Result.andThen (get (JsonPointer.fromTokens rest))
+                    Dict.get key fields |> Result.fromMaybe ("Missing member: " ++ key) |> Result.andThen (getAt (JsonPointer.fromTokens rest))
 
                 Array items ->
-                    resolveArrayPosition False (List.length items) key |> Result.andThen (\i -> List.getAt i items |> Result.fromMaybe "Missing array element") |> Result.andThen (get (JsonPointer.fromTokens rest))
+                    resolveArrayPosition False (List.length items) key |> Result.andThen (\i -> List.getAt i items |> Result.fromMaybe "Missing array element") |> Result.andThen (getAt (JsonPointer.fromTokens rest))
 
                 _ ->
                     Err "Cannot traverse a scalar"
@@ -345,17 +345,17 @@ operate op tree =
             modifyAt path (\_ -> Ok value) tree
 
         Copy from path ->
-            get from tree |> Result.andThen (\value -> editChildAt path (Just value) tree)
+            getAt from tree |> Result.andThen (\value -> editChildAt path (Just value) tree)
 
         Move from path ->
             if JsonPointer.isStrictPrefixOf from path then
                 Err "Cannot move into a descendant"
 
             else
-                get from tree |> Result.andThen (\value -> editChildAt from Nothing tree |> Result.andThen (editChildAt path (Just value)))
+                getAt from tree |> Result.andThen (\value -> editChildAt from Nothing tree |> Result.andThen (editChildAt path (Just value)))
 
         Test path expected ->
-            get path tree
+            getAt path tree
                 |> Result.andThen
                     (\actual ->
                         if actual == expected then
