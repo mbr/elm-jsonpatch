@@ -1,8 +1,11 @@
-module JsonPatch exposing (Error, apply, applyBatch, errorToString)
+module JsonPatch exposing (apply, applyBatch, Error, errorToString)
 
 {-| Pure RFC 6902 patch application. Supports all six operations and RFC 6901
 pointer escaping. A batch is atomic: callers retain the old document on error.
 No application schema, ports, clocks, or mutable JavaScript objects are involved.
+
+@docs apply, applyBatch, Error, errorToString
+
 -}
 
 import Dict exposing (Dict)

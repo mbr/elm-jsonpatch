@@ -1,7 +1,14 @@
-module JsonPointer exposing (Error(..), Pointer, decoder, errorToString, fromTokens, isStrictPrefixOf, parse, toString, tokens)
+module JsonPointer exposing
+    ( Pointer, parse, decoder, fromTokens, tokens, toString, isStrictPrefixOf
+    , Error(..), errorToString
+    )
 
 {-| RFC 6901 JSON Pointers in string form, not URI fragment form. Tokens remain
 strings: their meaning as object keys or array indices depends on the document.
+
+@docs Pointer, parse, decoder, fromTokens, tokens, toString, isStrictPrefixOf
+@docs Error, errorToString
+
 -}
 
 import Json.Decode as D
