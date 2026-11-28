@@ -7,20 +7,24 @@ Pure [JSON Patch (RFC 6902)](https://www.rfc-editor.org/rfc/rfc6902) application
 `JsonPatch.apply` takes a patch document and an existing JSON value. All six operations are supported: `add`, `remove`, `replace`, `move`, `copy`, and `test`.
 
 ```elm
+import Json.Decode as Decode
 import Json.Encode as Encode
 import JsonPatch
 
+document =
+    Decode.decodeString Decode.value """{"count": 1}"""
+
+patch =
+    Decode.decodeString Decode.value
+        """[{"op": "replace", "path": "/count", "value": 2}]"""
+
 result =
-    JsonPatch.apply
-        (Encode.list identity
-            [ Encode.object
-                [ ( "op", Encode.string "replace" )
-                , ( "path", Encode.string "/count" )
-                , ( "value", Encode.int 2 )
-                ]
-            ]
-        )
-        (Encode.object [ ( "count", Encode.int 1 ) ])
+    Result.map2 JsonPatch.apply patch document
+        |> Result.mapError Decode.errorToString
+        |> Result.andThen (Result.mapError JsonPatch.errorToString)
+        |> Result.map (Encode.encode 0)
+
+-- Ok "{\"count\":2}"
 ```
 
 `JsonPatch.applyBatch` applies a list of patch documents in order, converting the input JSON tree only once. Use `JsonPatch.errorToString` for diagnostics.
