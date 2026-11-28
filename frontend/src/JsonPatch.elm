@@ -72,7 +72,7 @@ applyBatch patches document =
             (\( tree, operations ) ->
                 operations
                     |> List.indexedMap Tuple.pair
-                    |> List.foldl (\( position, op ) state -> state |> Result.andThen (operate op >> Result.mapError (InvalidOperation position))) (Ok tree)
+                    |> List.foldl (\( position, op ) state -> state |> Result.andThen (applyOperation op >> Result.mapError (InvalidOperation position))) (Ok tree)
             )
         |> Result.map encode
 
@@ -332,8 +332,8 @@ editChildAt path value tree =
 
 {-| Apply an operation against the current document, including move-after-remove semantics.
 -}
-operate : Operation -> Json -> Result String Json
-operate op tree =
+applyOperation : Operation -> Json -> Result String Json
+applyOperation op tree =
     case op of
         Add path value ->
             editChildAt path (Just value) tree
