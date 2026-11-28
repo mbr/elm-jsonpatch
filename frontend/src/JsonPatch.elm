@@ -292,7 +292,7 @@ operate op tree =
             get from tree |> Result.andThen (\value -> edit (Just value) path tree)
 
         Move from path ->
-            if JsonPointer.isProperPrefixOf from path then
+            if JsonPointer.isStrictPrefixOf from path then
                 Err "Cannot move into a descendant"
 
             else

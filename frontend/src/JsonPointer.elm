@@ -1,4 +1,4 @@
-module JsonPointer exposing (Error(..), Pointer, decoder, errorToString, fromTokens, isProperPrefixOf, parse, toString, tokens)
+module JsonPointer exposing (Error(..), Pointer, decoder, errorToString, fromTokens, isStrictPrefixOf, parse, toString, tokens)
 
 {-| RFC 6901 JSON Pointers in string form, not URI fragment form. Tokens remain
 strings: their meaning as object keys or array indices depends on the document.
@@ -129,10 +129,10 @@ toString (Pointer parts) =
         |> String.concat
 
 
-{-| Whether the second pointer names a strict descendant of the first.
+{-| Whether the first pointer's tokens prefix the second's, excluding equal pointers.
 -}
-isProperPrefixOf : Pointer -> Pointer -> Bool
-isProperPrefixOf (Pointer prefix) (Pointer path) =
+isStrictPrefixOf : Pointer -> Pointer -> Bool
+isStrictPrefixOf (Pointer prefix) (Pointer path) =
     prefix /= path && List.take (List.length prefix) path == prefix
 
 
