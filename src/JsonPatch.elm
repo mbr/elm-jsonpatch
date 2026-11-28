@@ -1,8 +1,8 @@
-module JsonPatch exposing (apply, applyBatch, Error, errorToString)
+module JsonPatch exposing (Patch, decoder, apply, applyBatch, Error, errorToString)
 
 {-| Pure RFC 6902 patch application, supporting all six operations.
 
-@docs apply, applyBatch, Error, errorToString
+@docs Patch, decoder, apply, applyBatch, Error, errorToString
 
 -}
 
@@ -14,12 +14,28 @@ import List.Extra as List
 import Parser.Advanced as Parser exposing ((|.))
 
 
-{-| A decoding or application failure. Application errors identify the zero-based
-operation position across all patch documents in the batch.
+{-| A document decoding or operation failure. Operation errors identify the
+zero-based position across all patches in the batch.
 -}
 type Error
-    = InvalidJson D.Error
+    = InvalidDocument D.Error
     | InvalidOperation Int String
+
+
+{-| A decoded sequence of operations with validated fields and pointer syntax.
+A patch can be applied to different documents without decoding it again.
+-}
+type Patch
+    = Patch (List Operation)
+
+
+{-| Decode a JSON array of patch operations. Reject unknown operations, missing or
+invalid required fields, and malformed pointers. Paths are resolved only when the
+patch is applied to a document.
+-}
+decoder : D.Decoder Patch
+decoder =
+    D.map Patch (D.list operationDecoder)
 
 
 {-| A JSON tree permits structural edits and semantic equality for `test`.
@@ -44,38 +60,36 @@ type Operation
     | Test Pointer Json
 
 
-{-| Describe a decoding failure or an operation's position and cause.
+{-| Describe a document decoding failure or an operation's position and cause.
 -}
 errorToString : Error -> String
 errorToString error =
     case error of
-        InvalidJson cause ->
+        InvalidDocument cause ->
             D.errorToString cause
 
         InvalidOperation position cause ->
             "Patch operation " ++ String.fromInt position ++ ": " ++ cause
 
 
-{-| Apply a JSON array of patch operations to a document, supplied as the second
-argument.
+{-| Apply a decoded patch to a document, supplied as the second argument.
 -}
-apply : D.Value -> D.Value -> Result Error D.Value
+apply : Patch -> D.Value -> Result Error D.Value
 apply patch =
     applyBatch [ patch ]
 
 
-{-| Apply patch documents in order, converting the input document to an editable
-tree only once. Each patch must be a JSON array of operations.
-An empty batch preserves the document's JSON value.
+{-| Apply decoded patches in order, converting the input document to an editable
+tree only once. An empty batch preserves the document's JSON value.
 -}
-applyBatch : List D.Value -> D.Value -> Result Error D.Value
+applyBatch : List Patch -> D.Value -> Result Error D.Value
 applyBatch patches document =
-    Result.map2 Tuple.pair
-        (D.decodeValue jsonDecoder document |> Result.mapError InvalidJson)
-        (List.foldr (\value rest -> Result.map2 (++) (D.decodeValue (D.list operationDecoder) value |> Result.mapError InvalidJson) rest) (Ok []) patches)
+    D.decodeValue jsonDecoder document
+        |> Result.mapError InvalidDocument
         |> Result.andThen
-            (\( tree, operations ) ->
-                operations
+            (\tree ->
+                patches
+                    |> List.concatMap (\(Patch operations) -> operations)
                     |> List.indexedMap Tuple.pair
                     |> List.foldl (\( position, op ) state -> state |> Result.andThen (applyOperation op >> Result.mapError (InvalidOperation position))) (Ok tree)
             )

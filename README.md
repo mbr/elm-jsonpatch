@@ -4,7 +4,7 @@ Pure [JSON Patch (RFC 6902)](https://www.rfc-editor.org/rfc/rfc6902) application
 
 ## Applying patches
 
-`JsonPatch.apply` takes a patch document and an existing JSON value. All six operations are supported: `add`, `remove`, `replace`, `move`, `copy`, and `test`.
+`JsonPatch.decoder` decodes a JSON patch into a `Patch`; `JsonPatch.apply` applies it to an existing JSON value. All six operations are supported: `add`, `remove`, `replace`, `move`, `copy`, and `test`.
 
 ```elm
 import Json.Decode as Decode
@@ -15,7 +15,7 @@ document =
     Decode.decodeString Decode.value """{"count": 1}"""
 
 patch =
-    Decode.decodeString Decode.value
+    Decode.decodeString JsonPatch.decoder
         """[{"op": "replace", "path": "/count", "value": 2}]"""
 
 result =
@@ -27,7 +27,7 @@ result =
 -- Ok "{\"count\":2}"
 ```
 
-`JsonPatch.applyBatch` applies a list of patch documents in order, converting the input JSON tree only once. Use `JsonPatch.errorToString` for diagnostics.
+`JsonPatch.applyBatch` applies a list of decoded patches in order, converting the input JSON tree only once. A decoded patch can be reused with different documents. Invalid patch fields and pointer syntax produce decoding errors; application errors, such as missing paths, are reported by `JsonPatch.apply`. Use `JsonPatch.errorToString` for application diagnostics.
 
 ## JSON Pointers
 

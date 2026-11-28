@@ -14,7 +14,7 @@ import Test exposing (Test, describe, test)
 -}
 patch : String -> String -> Result String String
 patch operations document =
-    Result.map2 Tuple.pair (D.decodeString D.value operations) (D.decodeString D.value document)
+    Result.map2 Tuple.pair (D.decodeString JsonPatch.decoder operations) (D.decodeString D.value document)
         |> Result.mapError D.errorToString
         |> Result.andThen (\( ops, value ) -> JsonPatch.apply ops value |> Result.mapError JsonPatch.errorToString)
         |> Result.map (E.encode 0)
@@ -57,17 +57,58 @@ tests =
                 patch """[{"op":"replace","path":"","value":{"":4}},{"op":"test","path":"/","value":4}]""" "null"
                     |> Expect.equal (Ok """{"":4}""")
             )
-        , test "reject missing paths, invalid indices and escapes, descendant moves, and failed tests"
+        , test "decoder rejects malformed patches before application"
+            (\_ ->
+                [ "null"
+                , "{}"
+                , "[1]"
+                , "[{}]"
+                , """[{"op":"bogus","path":""}]"""
+                , """[{"op":"remove"}]"""
+                , """[{"op":"remove","path":0}]"""
+                , """[{"op":"remove","path":"not-a-pointer"}]"""
+                , """[{"op":"add","path":"/~2","value":1}]"""
+                , """[{"op":"add","path":"/a"}]"""
+                , """[{"op":"replace","path":"/a"}]"""
+                , """[{"op":"test","path":"/a"}]"""
+                , """[{"op":"move","path":"/a"}]"""
+                , """[{"op":"copy","path":"/a","from":0}]"""
+                , """[{"op":"copy","path":"/a","from":"/~2"}]"""
+                ]
+                    |> List.map (D.decodeString JsonPatch.decoder >> Result.toMaybe)
+                    |> List.all ((==) Nothing)
+                    |> Expect.equal True
+            )
+        , test "a decoded patch is reusable and resolves paths against each document"
+            (\_ ->
+                case D.decodeString JsonPatch.decoder """[{"op":"replace","path":"/n","value":[null,{"nested":true}]}]""" of
+                    Err error ->
+                        Expect.fail (D.errorToString error)
+
+                    Ok decoded ->
+                        [ """{"n":0}""", """{"n":"old","kept":true}""", "{}" ]
+                            |> List.map
+                                (\source ->
+                                    D.decodeString D.value source
+                                        |> Result.mapError D.errorToString
+                                        |> Result.andThen (JsonPatch.apply decoded >> Result.mapError JsonPatch.errorToString)
+                                        |> Result.map (E.encode 0)
+                                )
+                            |> Expect.equal
+                                [ Ok """{"n":[null,{"nested":true}]}"""
+                                , Ok """{"kept":true,"n":[null,{"nested":true}]}"""
+                                , Err "Patch operation 0: Missing member: n"
+                                ]
+            )
+        , test "reject missing paths, invalid indices, descendant moves, and failed tests"
             (\_ ->
                 [ """[{"op":"remove","path":"/missing"}]"""
                 , """[{"op":"add","path":"/a/01","value":1}]"""
                 , """[{"op":"add","path":"/a/3","value":1}]"""
                 , """[{"op":"replace","path":"/a/-","value":1}]"""
-                , """[{"op":"add","path":"/~2","value":1}]"""
                 , """[{"op":"move","from":"/a","path":"/a/b"}]"""
                 , """[{"op":"test","path":"/a","value":[2,1]}]"""
                 , """[{"op":"test","path":"/a","value":[1]}]"""
-                , """[{"op":"bogus","path":""}]"""
                 ]
                     |> List.map
                         (\ops ->
@@ -125,7 +166,7 @@ tests =
                 ]
                     |> List.map
                         (\operations ->
-                            D.decodeString (D.list D.value) operations
+                            D.decodeString (D.list JsonPatch.decoder) operations
                                 |> Result.mapError D.errorToString
                                 |> Result.andThen
                                     (\patches ->
