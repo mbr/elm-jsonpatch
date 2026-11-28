@@ -5,14 +5,14 @@
     version = "8.7.0";
   };
 
+  "elm-explorations/test" = {
+    sha256 = "15ayrylxancgjbdnmb0x7297vx86mn7206mdzihbf1yr4g6hlq3i";
+    version = "2.2.1";
+  };
+
   "elm/core" = {
     sha256 = "19w0iisdd66ywjayyga4kv2p1v9rxzqjaxhckp8ni6n8i0fb2dvf";
     version = "1.0.5";
-  };
-
-  "elm/html" = {
-    sha256 = "0ljwld3yk682qimkwdsbf4vb3fsv3y2hlisym94i705gx18dz6l8";
-    version = "1.0.1";
   };
 
   "elm/json" = {
@@ -25,9 +25,9 @@
     version = "1.1.0";
   };
 
-  "elm/bytes" = {
-    sha256 = "02ywbf52akvxclpxwj9n04jydajcbsbcbsnjs53yjc5lwck3abwj";
-    version = "1.0.8";
+  "elm/random" = {
+    sha256 = "138n2455wdjwa657w6sjq18wx2r0k60ibpc4frhbqr50sncxrfdl";
+    version = "1.0.0";
   };
 
   "elm/time" = {
@@ -35,18 +35,18 @@
     version = "1.0.0";
   };
 
+  "elm/bytes" = {
+    sha256 = "02ywbf52akvxclpxwj9n04jydajcbsbcbsnjs53yjc5lwck3abwj";
+    version = "1.0.8";
+  };
+
+  "elm/html" = {
+    sha256 = "0ljwld3yk682qimkwdsbf4vb3fsv3y2hlisym94i705gx18dz6l8";
+    version = "1.0.1";
+  };
+
   "elm/virtual-dom" = {
-    sha256 = "0zc3dfzqsma8lrkbm6nkjqbsfcv6h5nja1rh7ybkinw1jk0kfdv6";
-    version = "1.0.5";
-  };
-
-  "elm-explorations/test" = {
-    sha256 = "15ayrylxancgjbdnmb0x7297vx86mn7206mdzihbf1yr4g6hlq3i";
-    version = "2.2.1";
-  };
-
-  "elm/random" = {
-    sha256 = "138n2455wdjwa657w6sjq18wx2r0k60ibpc4frhbqr50sncxrfdl";
-    version = "1.0.0";
+    sha256 = "17lw4iz7wli3ad4kkm32qm0bl1m1kqzwa4xivmb4sxi1ynwnla5r";
+    version = "1.0.6";
   };
 }
