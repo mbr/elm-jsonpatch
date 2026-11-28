@@ -246,15 +246,22 @@ type ArrayIndex
     | Append
 
 
-{-| Interpret a decoded pointer token as an array position and check its bounds.
-The first argument permits insertion at the end, including the `-` marker.
-Object keys do not use these rules.
+{-| `ExistingElement` requires a present element; `InsertionPosition` also permits
+the position after the final element.
 -}
-resolveArrayPosition : Bool -> Int -> String -> Result OperationError Int
-resolveArrayPosition inserting length token =
+type PositionMode
+    = ExistingElement
+    | InsertionPosition
+
+
+{-| Interpret a decoded pointer token as an array position and check its bounds.
+Insertion positions include the `-` marker. Object keys do not use these rules.
+-}
+resolveArrayPosition : PositionMode -> Int -> String -> Result OperationError Int
+resolveArrayPosition mode length token =
     Parser.run arrayIndex token
         |> Result.mapError (List.head >> Maybe.map .problem >> Maybe.withDefault InvalidArrayIndex)
-        |> Result.andThen (resolveIndex inserting length)
+        |> Result.andThen (resolveIndex mode length)
 
 
 {-| Accept only a complete canonical decimal index or the append marker.
@@ -301,18 +308,17 @@ representableIndex digits =
 
 {-| Only insertion may target the end of an array, numerically or through `-`.
 -}
-resolveIndex : Bool -> Int -> ArrayIndex -> Result OperationError Int
-resolveIndex inserting length parsed =
-    case parsed of
-        Append ->
-            if inserting then
-                Ok length
+resolveIndex : PositionMode -> Int -> ArrayIndex -> Result OperationError Int
+resolveIndex mode length parsed =
+    case ( mode, parsed ) of
+        ( InsertionPosition, Append ) ->
+            Ok length
 
-            else
-                Err AppendNotAllowed
+        ( ExistingElement, Append ) ->
+            Err AppendNotAllowed
 
-        At position ->
-            if position < length || (inserting && position == length) then
+        ( _, At position ) ->
+            if position < length || (mode == InsertionPosition && position == length) then
                 Ok position
 
             else
@@ -333,7 +339,7 @@ getAt path tree =
                     Dict.get key fields |> Result.fromMaybe (MissingMember key) |> Result.andThen (getAt (JsonPointer.fromTokens rest))
 
                 Array items ->
-                    resolveArrayPosition False (List.length items) key |> Result.andThen (\i -> List.getAt i items |> Result.fromMaybe MissingArrayElement) |> Result.andThen (getAt (JsonPointer.fromTokens rest))
+                    resolveArrayPosition ExistingElement (List.length items) key |> Result.andThen (\i -> List.getAt i items |> Result.fromMaybe MissingArrayElement) |> Result.andThen (getAt (JsonPointer.fromTokens rest))
 
                 _ ->
                     Err CannotTraverseScalar
@@ -356,7 +362,7 @@ modifyAt path change tree =
                         |> Result.map (\value -> Object (Dict.insert key value fields))
 
                 Array items ->
-                    resolveArrayPosition False (List.length items) key
+                    resolveArrayPosition ExistingElement (List.length items) key
                         |> Result.andThen
                             (\i ->
                                 List.getAt i items
@@ -395,7 +401,16 @@ editChildAt path value tree =
                                         Err (MissingMember key)
 
                         Array items ->
-                            resolveArrayPosition (value /= Nothing) (List.length items) key
+                            let
+                                mode =
+                                    case value of
+                                        Just _ ->
+                                            InsertionPosition
+
+                                        Nothing ->
+                                            ExistingElement
+                            in
+                            resolveArrayPosition mode (List.length items) key
                                 |> Result.map
                                     (\i ->
                                         case value of
