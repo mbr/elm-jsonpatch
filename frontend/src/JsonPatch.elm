@@ -8,6 +8,7 @@ No application schema, ports, clocks, or mutable JavaScript objects are involved
 import Dict exposing (Dict)
 import Json.Decode as D
 import Json.Encode as E
+import JsonPointer exposing (Pointer)
 
 
 {-| Structured boundary failures; operation errors include their batch index.
@@ -31,12 +32,12 @@ type Json
 {-| A decoded operation with validated pointers.
 -}
 type Operation
-    = Add (List String) Json
-    | Remove (List String)
-    | Replace (List String) Json
-    | Move (List String) (List String)
-    | Copy (List String) (List String)
-    | Test (List String) Json
+    = Add Pointer Json
+    | Remove Pointer
+    | Replace Pointer Json
+    | Move Pointer Pointer
+    | Copy Pointer Pointer
+    | Test Pointer Json
 
 
 {-| Describe a failure for diagnostics, without silently ignoring operations.
@@ -121,10 +122,10 @@ operation =
             (\op ->
                 let
                     path =
-                        D.field "path" pointer
+                        D.field "path" JsonPointer.decoder
 
                     from =
-                        D.field "from" pointer
+                        D.field "from" JsonPointer.decoder
 
                     value =
                         D.field "value" json
@@ -153,49 +154,6 @@ operation =
             )
 
 
-{-| Decode the empty root pointer or slash-separated, strictly escaped tokens.
--}
-pointer : D.Decoder (List String)
-pointer =
-    D.string
-        |> D.andThen
-            (\path ->
-                if path == "" then
-                    D.succeed []
-
-                else if String.startsWith "/" path then
-                    String.dropLeft 1 path
-                        |> String.split "/"
-                        |> List.foldr (\token rest -> Result.map2 (::) (unescape (String.toList token)) rest) (Ok [])
-                        |> Result.map D.succeed
-                        |> Result.withDefault (D.fail "Invalid JSON Pointer escape")
-
-                else
-                    D.fail "JSON Pointer must be empty or start with /"
-            )
-
-
-{-| Decode escapes once, so `~01` means the literal token `~1`.
--}
-unescape : List Char -> Result String String
-unescape chars =
-    case chars of
-        [] ->
-            Ok ""
-
-        '~' :: '0' :: rest ->
-            Result.map ((++) "~") (unescape rest)
-
-        '~' :: '1' :: rest ->
-            Result.map ((++) "/") (unescape rest)
-
-        '~' :: _ ->
-            Err "Invalid escape"
-
-        char :: rest ->
-            Result.map (String.cons char) (unescape rest)
-
-
 {-| Parse a canonical array index bounded by the current container.
 -}
 index : Bool -> Int -> String -> Result String Int
@@ -221,19 +179,19 @@ index inserting length token =
 
 {-| Look up an existing node, distinguishing missing members from JSON null.
 -}
-get : List String -> Json -> Result String Json
+get : Pointer -> Json -> Result String Json
 get path tree =
-    case path of
+    case JsonPointer.tokens path of
         [] ->
             Ok tree
 
         key :: rest ->
             case tree of
                 Object fields ->
-                    Dict.get key fields |> Result.fromMaybe ("Missing member: " ++ key) |> Result.andThen (get rest)
+                    Dict.get key fields |> Result.fromMaybe ("Missing member: " ++ key) |> Result.andThen (get (JsonPointer.fromTokens rest))
 
                 Array items ->
-                    index False (List.length items) key |> Result.andThen (\i -> List.drop i items |> List.head |> Result.fromMaybe "Missing array element") |> Result.andThen (get rest)
+                    index False (List.length items) key |> Result.andThen (\i -> List.drop i items |> List.head |> Result.fromMaybe "Missing array element") |> Result.andThen (get (JsonPointer.fromTokens rest))
 
                 _ ->
                     Err "Cannot traverse a scalar"
@@ -241,9 +199,9 @@ get path tree =
 
 {-| Edit an existing subtree while retaining all untouched siblings.
 -}
-at : List String -> (Json -> Result String Json) -> Json -> Result String Json
+at : Pointer -> (Json -> Result String Json) -> Json -> Result String Json
 at path change tree =
-    case path of
+    case JsonPointer.tokens path of
         [] ->
             change tree
 
@@ -252,7 +210,7 @@ at path change tree =
                 Object fields ->
                     Dict.get key fields
                         |> Result.fromMaybe ("Missing member: " ++ key)
-                        |> Result.andThen (at rest change)
+                        |> Result.andThen (at (JsonPointer.fromTokens rest) change)
                         |> Result.map (\value -> Object (Dict.insert key value fields))
 
                 Array items ->
@@ -262,7 +220,7 @@ at path change tree =
                                 List.drop i items
                                     |> List.head
                                     |> Result.fromMaybe "Missing array element"
-                                    |> Result.andThen (at rest change)
+                                    |> Result.andThen (at (JsonPointer.fromTokens rest) change)
                                     |> Result.map (\value -> Array (List.take i items ++ [ value ] ++ List.drop (i + 1) items))
                             )
 
@@ -272,14 +230,14 @@ at path change tree =
 
 {-| Add or remove a child; parents must already exist.
 -}
-edit : Maybe Json -> List String -> Json -> Result String Json
+edit : Maybe Json -> Pointer -> Json -> Result String Json
 edit value path tree =
-    case List.reverse path of
+    case List.reverse (JsonPointer.tokens path) of
         [] ->
             Ok (Maybe.withDefault Null value)
 
         key :: parents ->
-            at (List.reverse parents)
+            at (JsonPointer.fromTokens (List.reverse parents))
                 (\parent ->
                     case parent of
                         Object fields ->
@@ -334,7 +292,7 @@ operate op tree =
             get from tree |> Result.andThen (\value -> edit (Just value) path tree)
 
         Move from path ->
-            if from /= path && List.take (List.length from) path == from then
+            if JsonPointer.isProperPrefixOf from path then
                 Err "Cannot move into a descendant"
 
             else
