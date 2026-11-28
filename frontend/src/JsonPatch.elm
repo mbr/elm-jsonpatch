@@ -9,6 +9,7 @@ import Dict exposing (Dict)
 import Json.Decode as D
 import Json.Encode as E
 import JsonPointer exposing (Pointer)
+import Parser.Advanced as Parser exposing ((|.))
 
 
 {-| Structured boundary failures; operation errors include their batch index.
@@ -154,27 +155,82 @@ operation =
             )
 
 
-{-| Parse a canonical array index bounded by the current container.
+{-| A numeric array position or the application-defined append marker.
+-}
+type ArrayIndex
+    = At Int
+    | Append
+
+
+{-| Parse a token as an array index, then resolve it for the current operation.
 -}
 index : Bool -> Int -> String -> Result String Int
 index inserting length token =
-    if inserting && token == "-" then
-        Ok length
+    Parser.run arrayIndex token
+        |> Result.mapError (List.head >> Maybe.map .problem >> Maybe.withDefault "Invalid array index")
+        |> Result.andThen (resolveIndex inserting length)
 
-    else if token == "0" || (not (String.startsWith "0" token) && not (String.isEmpty token) && String.all Char.isDigit token) then
-        case String.toInt token of
-            Just n ->
-                if n >= 0 && (n < length || (inserting && n == length)) then
-                    Ok n
 
-                else
-                    Err "Array index out of bounds"
+{-| Accept only a complete canonical decimal index or the append marker.
+-}
+arrayIndex : Parser.Parser () String ArrayIndex
+arrayIndex =
+    Parser.oneOf
+        [ Parser.succeed Append |. Parser.symbol (Parser.Token "-" "Invalid array index")
+        , decimalIndex
+        ]
+        |. Parser.end "Invalid array index"
 
-            Nothing ->
-                Err "Invalid array index"
+
+{-| Parse `0` or a nonzero ASCII digit followed by zero or more ASCII digits.
+-}
+decimalIndex : Parser.Parser () String ArrayIndex
+decimalIndex =
+    Parser.oneOf
+        [ Parser.succeed "0" |. Parser.symbol (Parser.Token "0" "Invalid array index")
+        , Parser.getChompedString
+            (Parser.chompIf (\char -> char >= '1' && char <= '9') "Invalid array index"
+                |. Parser.chompWhile (\char -> char >= '0' && char <= '9')
+            )
+        ]
+        |> Parser.andThen representableIndex
+
+
+{-| Reject values beyond Elm's signed 32-bit integer range before numeric conversion.
+The digits are canonical, so length and lexical comparison establish the bound.
+-}
+representableIndex : String -> Parser.Parser () String ArrayIndex
+representableIndex digits =
+    if String.length digits > 10 || (String.length digits == 10 && digits > "2147483647") then
+        Parser.problem "Array index exceeds supported integer range"
 
     else
-        Err "Invalid array index"
+        case String.toInt digits of
+            Just value ->
+                Parser.succeed (At value)
+
+            Nothing ->
+                Parser.problem "Invalid array index"
+
+
+{-| Only insertion may target the end of an array, numerically or through `-`.
+-}
+resolveIndex : Bool -> Int -> ArrayIndex -> Result String Int
+resolveIndex inserting length parsed =
+    case parsed of
+        Append ->
+            if inserting then
+                Ok length
+
+            else
+                Err "Append marker requires array insertion"
+
+        At position ->
+            if position < length || (inserting && position == length) then
+                Ok position
+
+            else
+                Err "Array index out of bounds"
 
 
 {-| Look up an existing node, distinguishing missing members from JSON null.
