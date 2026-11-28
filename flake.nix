@@ -1,5 +1,5 @@
 {
-  description = "Pure JSON Patch application and JSON Pointer parsing for Elm";
+  description = "JSON Patch (RFC 6902) parsing and application for Elm";
 
   inputs.nixpkgs.url = "nixpkgs/nixos-26.05";
 

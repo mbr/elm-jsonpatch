@@ -1,7 +1,7 @@
 {
   "type": "package",
   "name": "mbr/elm-jsonpatch",
-  "summary": "Pure JSON Patch application and JSON Pointer parsing",
+  "summary": "JSON Patch (RFC 6902) parsing and application for Elm",
   "license": "MIT",
   "version": "1.0.0",
   "exposed-modules": ["JsonPatch", "JsonPointer"],
