@@ -165,8 +165,8 @@ type ArrayIndex
 
 {-| Parse a token as an array index, then resolve it for the current operation.
 -}
-index : Bool -> Int -> String -> Result String Int
-index inserting length token =
+resolveArrayPosition : Bool -> Int -> String -> Result String Int
+resolveArrayPosition inserting length token =
     Parser.run arrayIndex token
         |> Result.mapError (List.head >> Maybe.map .problem >> Maybe.withDefault "Invalid array index")
         |> Result.andThen (resolveIndex inserting length)
@@ -248,7 +248,7 @@ get path tree =
                     Dict.get key fields |> Result.fromMaybe ("Missing member: " ++ key) |> Result.andThen (get (JsonPointer.fromTokens rest))
 
                 Array items ->
-                    index False (List.length items) key |> Result.andThen (\i -> List.getAt i items |> Result.fromMaybe "Missing array element") |> Result.andThen (get (JsonPointer.fromTokens rest))
+                    resolveArrayPosition False (List.length items) key |> Result.andThen (\i -> List.getAt i items |> Result.fromMaybe "Missing array element") |> Result.andThen (get (JsonPointer.fromTokens rest))
 
                 _ ->
                     Err "Cannot traverse a scalar"
@@ -271,7 +271,7 @@ modifyAt path change tree =
                         |> Result.map (\value -> Object (Dict.insert key value fields))
 
                 Array items ->
-                    index False (List.length items) key
+                    resolveArrayPosition False (List.length items) key
                         |> Result.andThen
                             (\i ->
                                 List.getAt i items
@@ -309,7 +309,7 @@ editChildAt path value tree =
                                         Err ("Missing member: " ++ key)
 
                         Array items ->
-                            index (value /= Nothing) (List.length items) key
+                            resolveArrayPosition (value /= Nothing) (List.length items) key
                                 |> Result.map
                                     (\i ->
                                         case value of
