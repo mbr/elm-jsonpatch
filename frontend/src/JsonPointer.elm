@@ -83,11 +83,11 @@ escapedCharacter =
             ]
 
 
-{-| Collect zero or more matches in order, propagating committed failures.
-The supplied parser must consume input on every success. Looping avoids recursive
-parser nesting, and reversing once keeps accumulation linear.
+{-| Repeat any parser zero or more times, collecting results in order.
+The supplied parser must consume input on every success. An uncommitted failure
+ends repetition; a committed failure fails the whole parser.
 -}
-many : PointerParser a -> PointerParser (List a)
+many : Parser.Parser context problem a -> Parser.Parser context problem (List a)
 many parser =
     Parser.loop []
         (\reversed ->
