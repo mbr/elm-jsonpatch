@@ -246,22 +246,15 @@ type ArrayIndex
     | Append
 
 
-{-| `ExistingElement` requires a present element; `InsertionPosition` also permits
-the position after the final element.
--}
-type PositionMode
-    = ExistingElement
-    | InsertionPosition
-
-
 {-| Interpret a decoded pointer token as an array position and check its bounds.
-Insertion positions include the `-` marker. Object keys do not use these rules.
+`allowEnd` permits the position after the final element, including the `-` marker.
+Object keys do not use these rules.
 -}
-resolveArrayPosition : PositionMode -> Int -> String -> Result OperationError Int
-resolveArrayPosition mode length token =
+resolveArrayPosition : Bool -> Int -> String -> Result OperationError Int
+resolveArrayPosition allowEnd length token =
     Parser.run arrayIndex token
         |> Result.mapError (List.head >> Maybe.map .problem >> Maybe.withDefault InvalidArrayIndex)
-        |> Result.andThen (resolveIndex mode length)
+        |> Result.andThen (resolveIndex allowEnd length)
 
 
 {-| Accept only a complete canonical decimal index or the append marker.
@@ -308,17 +301,18 @@ representableIndex digits =
 
 {-| Only insertion may target the end of an array, numerically or through `-`.
 -}
-resolveIndex : PositionMode -> Int -> ArrayIndex -> Result OperationError Int
-resolveIndex mode length parsed =
-    case ( mode, parsed ) of
-        ( InsertionPosition, Append ) ->
-            Ok length
+resolveIndex : Bool -> Int -> ArrayIndex -> Result OperationError Int
+resolveIndex allowEnd length parsed =
+    case parsed of
+        Append ->
+            if allowEnd then
+                Ok length
 
-        ( ExistingElement, Append ) ->
-            Err AppendNotAllowed
+            else
+                Err AppendNotAllowed
 
-        ( _, At position ) ->
-            if position < length || (mode == InsertionPosition && position == length) then
+        At position ->
+            if position < length || (allowEnd && position == length) then
                 Ok position
 
             else
@@ -339,7 +333,7 @@ getAt path tree =
                     Dict.get key fields |> Result.fromMaybe (MissingMember key) |> Result.andThen (getAt (JsonPointer.fromTokens rest))
 
                 Array items ->
-                    resolveArrayPosition ExistingElement (List.length items) key |> Result.andThen (\i -> List.getAt i items |> Result.fromMaybe MissingArrayElement) |> Result.andThen (getAt (JsonPointer.fromTokens rest))
+                    resolveArrayPosition False (List.length items) key |> Result.andThen (\i -> List.getAt i items |> Result.fromMaybe MissingArrayElement) |> Result.andThen (getAt (JsonPointer.fromTokens rest))
 
                 _ ->
                     Err CannotTraverseScalar
@@ -362,7 +356,7 @@ modifyAt path change tree =
                         |> Result.map (\value -> Object (Dict.insert key value fields))
 
                 Array items ->
-                    resolveArrayPosition ExistingElement (List.length items) key
+                    resolveArrayPosition False (List.length items) key
                         |> Result.andThen
                             (\i ->
                                 List.getAt i items
@@ -414,15 +408,15 @@ editChildAt path edit tree =
 
                         Array items ->
                             let
-                                mode =
+                                allowEnd =
                                     case edit of
                                         Insert _ ->
-                                            InsertionPosition
+                                            True
 
                                         Delete ->
-                                            ExistingElement
+                                            False
                             in
-                            resolveArrayPosition mode (List.length items) key
+                            resolveArrayPosition allowEnd (List.length items) key
                                 |> Result.map
                                     (\i ->
                                         case edit of
