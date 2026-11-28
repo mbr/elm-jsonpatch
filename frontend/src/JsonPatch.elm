@@ -66,7 +66,7 @@ apply patch =
 applyBatch : List D.Value -> D.Value -> Result Error D.Value
 applyBatch patches document =
     Result.map2 Tuple.pair
-        (D.decodeValue json document |> Result.mapError InvalidJson)
+        (D.decodeValue jsonDecoder document |> Result.mapError InvalidJson)
         (List.foldr (\value rest -> Result.map2 (++) (D.decodeValue (D.list operation) value |> Result.mapError InvalidJson) rest) (Ok []) patches)
         |> Result.andThen
             (\( tree, operations ) ->
@@ -79,15 +79,15 @@ applyBatch patches document =
 
 {-| Decode arbitrary JSON recursively without assuming a view schema.
 -}
-json : D.Decoder Json
-json =
+jsonDecoder : D.Decoder Json
+jsonDecoder =
     D.oneOf
         [ D.null Null
         , D.map Boolean D.bool
         , D.map Number D.float
         , D.map Text D.string
-        , D.map Array (D.list (D.lazy (\_ -> json)))
-        , D.map Object (D.dict (D.lazy (\_ -> json)))
+        , D.map Array (D.list (D.lazy (\_ -> jsonDecoder)))
+        , D.map Object (D.dict (D.lazy (\_ -> jsonDecoder)))
         ]
 
 
@@ -130,7 +130,7 @@ operation =
                         D.field "from" JsonPointer.decoder
 
                     value =
-                        D.field "value" json
+                        D.field "value" jsonDecoder
                 in
                 case op of
                     "add" ->
