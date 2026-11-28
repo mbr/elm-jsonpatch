@@ -286,8 +286,8 @@ modifyAt path change tree =
 
 {-| Add or remove a child; parents must already exist.
 -}
-editChildAt : Maybe Json -> Pointer -> Json -> Result String Json
-editChildAt value path tree =
+editChildAt : Pointer -> Maybe Json -> Json -> Result String Json
+editChildAt path value tree =
     case List.reverse (JsonPointer.tokens path) of
         [] ->
             Ok (Maybe.withDefault Null value)
@@ -336,23 +336,23 @@ operate : Operation -> Json -> Result String Json
 operate op tree =
     case op of
         Add path value ->
-            editChildAt (Just value) path tree
+            editChildAt path (Just value) tree
 
         Remove path ->
-            editChildAt Nothing path tree
+            editChildAt path Nothing tree
 
         Replace path value ->
             modifyAt path (\_ -> Ok value) tree
 
         Copy from path ->
-            get from tree |> Result.andThen (\value -> editChildAt (Just value) path tree)
+            get from tree |> Result.andThen (\value -> editChildAt path (Just value) tree)
 
         Move from path ->
             if JsonPointer.isStrictPrefixOf from path then
                 Err "Cannot move into a descendant"
 
             else
-                get from tree |> Result.andThen (\value -> editChildAt Nothing from tree |> Result.andThen (editChildAt (Just value) path))
+                get from tree |> Result.andThen (\value -> editChildAt from Nothing tree |> Result.andThen (editChildAt path (Just value)))
 
         Test path expected ->
             get path tree
