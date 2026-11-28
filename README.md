@@ -53,6 +53,6 @@ URI-fragment pointers such as `#/a` are not supported. Array indices must fit El
 
 Use `direnv allow` or `nix develop`, then run `./check.sh`. This checks formatting, generates public API documentation, and runs the tests. `nix build` runs the same checks in a sandbox and packages the sources and documentation.
 
-Run `./format.sh` to format Elm and Nix sources. After changing dependencies, run `./update-deps.sh` to refresh the Nix dependency snapshot. The package is private and has not been published to the Elm package registry.
+Run `./format.sh` to format Elm and Nix sources. After changing dependencies, run `./update-deps.sh` to refresh the Nix dependency snapshot.
 
 Licensed under the MIT license; see `LICENSE`.
