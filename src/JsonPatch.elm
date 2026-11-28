@@ -1,8 +1,9 @@
 module JsonPatch exposing (apply, applyBatch, Error, errorToString)
 
-{-| Pure RFC 6902 patch application. Supports all six operations and RFC 6901
-pointer escaping. A batch is atomic: callers retain the old document on error.
-No application schema, ports, clocks, or mutable JavaScript objects are involved.
+{-| Pure RFC 6902 patch application, supporting all six operations.
+`JsonPointer` handles RFC 6901 pointer syntax and escaping; this module resolves
+those pointers against documents, including array indices and insertion positions.
+Patches and batches are atomic: failures return no partially modified document.
 
 @docs apply, applyBatch, Error, errorToString
 
@@ -16,7 +17,8 @@ import List.Extra as List
 import Parser.Advanced as Parser exposing ((|.))
 
 
-{-| Structured boundary failures; operation errors include their batch index.
+{-| A decoding or application failure. Application errors identify the zero-based
+operation position across all patch documents in the batch.
 -}
 type Error
     = InvalidJson D.Error
@@ -34,7 +36,7 @@ type Json
     | Null
 
 
-{-| A decoded operation with validated pointers.
+{-| An operation with syntactically valid pointers, not yet resolved against a document.
 -}
 type Operation
     = Add Pointer Json
@@ -45,7 +47,7 @@ type Operation
     | Test Pointer Json
 
 
-{-| Describe a failure for diagnostics, without silently ignoring operations.
+{-| Describe a decoding failure or an operation's position and cause.
 -}
 errorToString : Error -> String
 errorToString error =
@@ -57,14 +59,17 @@ errorToString error =
             "Patch operation " ++ String.fromInt position ++ ": " ++ cause
 
 
-{-| Apply one patch document.
+{-| Apply a JSON array of patch operations to a document, supplied as the second
+argument. Return the updated document only if every operation succeeds.
 -}
 apply : D.Value -> D.Value -> Result Error D.Value
 apply patch =
     applyBatch [ patch ]
 
 
-{-| Apply ordered patch documents, converting the raw JSON tree only once.
+{-| Apply patch documents in order, converting the input document to an editable
+tree only once. Each patch must be a JSON array of operations. The entire batch
+succeeds or fails together; an empty batch preserves the document's JSON value.
 -}
 applyBatch : List D.Value -> D.Value -> Result Error D.Value
 applyBatch patches document =
@@ -80,7 +85,7 @@ applyBatch patches document =
         |> Result.map encode
 
 
-{-| Decode arbitrary JSON recursively without assuming a view schema.
+{-| Decode a JSON value into the recursive tree used for edits and equality.
 -}
 jsonDecoder : D.Decoder Json
 jsonDecoder =
@@ -118,7 +123,8 @@ encode value =
             E.object (Dict.toList fields |> List.map (Tuple.mapSecond encode))
 
 
-{-| Decode operation-specific required members, rejecting unknown operations.
+{-| Decode required operation members, delegating pointer syntax to `JsonPointer`.
+Reject unknown operations before resolving any paths against the document.
 -}
 operationDecoder : D.Decoder Operation
 operationDecoder =
@@ -159,14 +165,16 @@ operationDecoder =
             )
 
 
-{-| A numeric array position or the application-defined append marker.
+{-| A numeric array position or JSON Patch's `-` append marker.
 -}
 type ArrayIndex
     = At Int
     | Append
 
 
-{-| Parse a token as an array index, then resolve it for the current operation.
+{-| Interpret a decoded pointer token as an array position and check its bounds.
+The first argument permits insertion at the end, including the `-` marker.
+Object keys do not use these rules.
 -}
 resolveArrayPosition : Bool -> Int -> String -> Result String Int
 resolveArrayPosition inserting length token =
@@ -287,7 +295,8 @@ modifyAt path change tree =
                     Err "Cannot traverse a scalar"
 
 
-{-| Add or remove a child; parents must already exist.
+{-| Insert a value or remove a child at a pointer; parents must already exist.
+At the root, replace the document with the supplied value or JSON null on removal.
 -}
 editChildAt : Pointer -> Maybe Json -> Json -> Result String Json
 editChildAt path value tree =
